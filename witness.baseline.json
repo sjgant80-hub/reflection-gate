@@ -1,0 +1,7 @@
+[
+  {
+    "mutation": "> → >=",
+    "snippet": "verdict = modes[0][1] > 0 ? modes[0][0] : 'orbit';",
+    "reason": "Equivalent mutant. This branch runs only when the loop is not deepening; modes is built as [['orbit',..],['stall',..],['drift',..]] and sorted by count with a stable sort. The only case where '> 0' and '>= 0' differ is when the top count is exactly 0 — but then all three failing-mode counts are 0, the stable sort leaves 'orbit' first, so modes[0][0] === 'orbit', which is exactly what the '> 0 ? ... : 'orbit'' fallback returns. No input can make the two forms disagree."
+  }
+]

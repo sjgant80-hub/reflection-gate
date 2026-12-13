@@ -1,0 +1,17 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: tests (node --test)
+        run: node --test self-spiral.test.mjs
+      - name: witness mutation gate (must be clean — no test-theatre)
+        run: node witness.mjs mutate self-spiral.mjs --test node --test self-spiral.test.mjs

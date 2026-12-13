@@ -1,0 +1,12 @@
+{
+  "name": "reflection-gate",
+  "version": "1.0.0",
+  "description": "A deterministic gate that tells you whether an AI agent's reflection/memory loop is deepening (spiral) or just spinning (orbit/stall/drift).",
+  "type": "module",
+  "license": "MIT",
+  "author": "Simon Gant",
+  "scripts": {
+    "test": "node --test self-spiral.test.mjs",
+    "gate": "node witness.mjs mutate self-spiral.mjs --test node --test self-spiral.test.mjs"
+  }
+}

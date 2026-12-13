@@ -1,0 +1,4 @@
+node_modules/
+*.bak
+*.mjs.bak
+.witness-backup*

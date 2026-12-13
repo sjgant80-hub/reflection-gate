@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reflection Gate — is your agent's memory loop deepening, or just spinning?</title>
+<meta name="description" content="A deterministic, no-LLM gate that tells you whether an AI agent's reflection or memory loop is genuinely deepening (spiral) or just spinning (orbit/stall/drift). Runs in your browser, offline.">
+<style>
+  :root{
+    --bg:#0f1216; --panel:#161b22; --panel2:#1c232c; --ink:#e8edf2; --dim:#9aa7b4; --faint:#6b7885;
+    --line:#2a333d; --accent:#5db0ff; --spiral:#4bd18a; --orbit:#e8c35a; --stall:#c78cf0; --drift:#f07a7a; --seed:#7d8a97;
+    --radius:14px; --maxw:960px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 20px}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  h1,h2,h3{line-height:1.25;letter-spacing:-.01em}
+  h2{font-size:1.5rem;margin:0 0 .2em;padding-top:.3em}
+  h3{font-size:1.1rem;margin:1.6em 0 .4em}
+  code,pre,.mono{font-family:"SF Mono",ui-monospace,"Cascadia Code",Consolas,Menlo,monospace}
+  code{background:var(--panel2);padding:.08em .4em;border-radius:6px;font-size:.9em}
+  pre{background:#0b0e12;border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;font-size:.86rem;line-height:1.55}
+  header{padding:64px 0 36px;border-bottom:1px solid var(--line);background:radial-gradient(900px 400px at 50% -10%,rgba(93,176,255,.10),transparent)}
+  .eyebrow{color:var(--accent);font-weight:600;letter-spacing:.12em;text-transform:uppercase;font-size:.72rem;margin-bottom:14px}
+  header h1{font-size:2.5rem;margin:0 0 .35em;max-width:18ch}
+  .lede{font-size:1.18rem;color:var(--dim);max-width:62ch}
+  .cta{margin-top:26px;display:flex;gap:12px;flex-wrap:wrap}
+  .btn{display:inline-block;background:var(--accent);color:#07121f;font-weight:650;padding:11px 18px;border-radius:10px;border:1px solid transparent}
+  .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+  .btn:hover{text-decoration:none;filter:brightness(1.07)}
+  section{padding:44px 0;border-bottom:1px solid var(--line)}
+  .tag{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:700;margin-bottom:6px}
+  .grid{display:grid;gap:16px}
+  .cols-2{grid-template-columns:1fr 1fr}
+  .cols-3{grid-template-columns:1fr 1fr 1fr}
+  @media(max-width:720px){.cols-2,.cols-3{grid-template-columns:1fr}header h1{font-size:2rem}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+  .card h3{margin-top:0}
+  .muted{color:var(--dim)}
+  .small{font-size:.9rem}
+  ul.clean{padding-left:1.1em;margin:.4em 0}
+  ul.clean li{margin:.35em 0}
+  .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.74rem;font-weight:700;letter-spacing:.03em;border:1px solid}
+  .p-spiral{color:var(--spiral);border-color:var(--spiral)}
+  .p-orbit{color:var(--orbit);border-color:var(--orbit)}
+  .p-stall{color:var(--stall);border-color:var(--stall)}
+  .p-drift{color:var(--drift);border-color:var(--drift)}
+  .p-seed{color:var(--seed);border-color:var(--seed)}
+  /* demo */
+  textarea{width:100%;min-height:210px;background:#0b0e12;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-family:"SF Mono",ui-monospace,Consolas,monospace;font-size:.82rem;line-height:1.5;resize:vertical}
+  .verdict-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 10px}
+  .verdict-head .big{font-size:1.35rem;font-weight:700}
+  .steps{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+  .step{display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:.84rem}
+  .step .n{color:var(--faint);font-weight:700;text-align:center}
+  .bars{display:flex;gap:14px;flex-wrap:wrap;color:var(--dim);font-size:.8rem}
+  .bars b{color:var(--ink);font-weight:600}
+  .meter{height:6px;border-radius:999px;background:#0b0e12;overflow:hidden;min-width:60px;flex:1;max-width:120px;display:inline-block;vertical-align:middle;border:1px solid var(--line)}
+  .meter>i{display:block;height:100%}
+  table{border-collapse:collapse;width:100%;font-size:.9rem}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--faint);font-weight:700;font-size:.78rem;letter-spacing:.04em;text-transform:uppercase}
+  .flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin:14px 0}
+  .flow .node{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.82rem;flex:1;min-width:120px;text-align:center}
+  .flow .arr{display:flex;align-items:center;color:var(--faint);padding:0 8px;font-size:1.2rem}
+  footer{padding:40px 0 70px;color:var(--faint);font-size:.9rem}
+  .toc{display:flex;gap:16px;flex-wrap:wrap;font-size:.85rem;color:var(--dim);margin-top:22px}
+  .note{background:var(--panel2);border-left:3px solid var(--accent);padding:10px 14px;border-radius:0 8px 8px 0;color:var(--dim);font-size:.92rem;margin:12px 0}
+  .kpi{font-size:2rem;font-weight:800;color:var(--ink);line-height:1}
+  .kpi+div{color:var(--dim);font-size:.85rem;margin-top:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="eyebrow">Reflection Gate</div>
+    <h1>Is your agent's memory loop deepening — or just spinning?</h1>
+    <p class="lede">AI agents now write notes to themselves every cycle — journals, reflexion steps, running memory.
+      They <em>accumulate</em>. But accumulation is not improvement. Reflection Gate reads the notes and tells you,
+      deterministically and without a language model, whether the loop is genuinely getting deeper and keeping its own
+      word — or quietly restating, stalling, or losing the thread.</p>
+    <div class="cta">
+      <a class="btn" href="#try">Try it live ↓</a>
+      <a class="btn ghost" href="https://github.com/sjgant80-hub/reflection-gate">Source &amp; CI proof</a>
+    </div>
+    <div class="toc">
+      <a href="#what">What it is</a><a href="#try">Start here</a><a href="#how">How it works</a>
+      <a href="#blueprint">Blueprint</a><a href="#adoption">Adoption</a><a href="#brochure">The case</a>
+    </div>
+  </div>
+</header>
+
+<section id="what">
+  <div class="wrap">
+    <div class="tag">What it is</div>
+    <h2>A gate for self-reflection, not for output</h2>
+    <p class="muted" style="max-width:66ch">Most evaluation looks at what an agent produces. Reflection Gate looks at the
+      agent's <strong>inner loop</strong>: the stream of notes it writes to itself to carry context across cycles. The
+      open question no dashboard answers is simple — <strong>is that loop improving the agent's model of its own work, or
+      just spinning in place?</strong> This gate answers it from the notes alone, by three measures each cycle:</p>
+    <div class="grid cols-3" style="margin-top:14px">
+      <div class="card"><h3>Carry <span class="muted small">(honest recall)</span></h3><p class="small muted">A note ends with a line to its next self — <code>Next time: …</code>. Did the following note <em>act</em> on it? Carry is the share of that directive's words that reappear. A loop that never keeps its own word is theatre.</p></div>
+      <div class="card"><h3>Novelty</h3><p class="small muted">The share of a note that was never said in any earlier note. Too little means the loop is restating yesterday rather than advancing.</p></div>
+      <div class="card"><h3>Continuity</h3><p class="small muted">Overlap with everything said before. Near zero means the note dropped the thread — the agent is talking to no one, a fresh start each time.</p></div>
+    </div>
+    <div class="note">Each cycle is labelled <span class="pill p-seed">SEED</span> <span class="pill p-spiral">SPIRAL</span>
+      <span class="pill p-orbit">ORBIT</span> <span class="pill p-stall">STALL</span> <span class="pill p-drift">DRIFT</span>.
+      A whole run gets one verdict: <strong>spiral</strong> (carry holds or rises across the halves and spiral is at least
+      as common as every failure mode together) or the plural failure. Judged by state, never by intent — the same
+      discipline as a mutation-tested build gate, turned on the loop's model of itself.</p>
+  </div>
+</section>
+
+<section id="try">
+  <div class="wrap">
+    <div class="tag">Start here</div>
+    <h2>Paste a journal, get a verdict</h2>
+    <p class="muted small">One note per block, separated by a line containing only <code>---</code>. Oldest first. End a note
+      with <code>Next time: …</code> to let the <em>next</em> note be scored on whether it kept that promise. Everything runs
+      in your browser — nothing leaves this page. The example below is a loop that deepens; edit it and watch the verdict move.</p>
+    <div class="grid cols-2" style="margin-top:12px;align-items:start">
+      <div>
+        <textarea id="ta" spellcheck="false"></textarea>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" id="run">Run the gate</button>
+          <button class="btn ghost" id="ex-spiral">Example: spiral</button>
+          <button class="btn ghost" id="ex-orbit">Example: orbit</button>
+          <button class="btn ghost" id="ex-drift">Example: drift</button>
+        </div>
+      </div>
+      <div class="card" id="out" aria-live="polite">
+        <div class="muted small">Your verdict appears here.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="tag">How it works</div>
+    <h2>Five measures, one walk, zero model calls</h2>
+    <div class="flow">
+      <div class="node"><b>Notes</b><br><span class="muted small">oldest → newest</span></div>
+      <div class="arr">→</div>
+      <div class="node"><b>Words</b><br><span class="muted small">content words, stop-list, ≥4 letters</span></div>
+      <div class="arr">→</div>
+      <div class="node"><b>Per-cycle</b><br><span class="muted small">carry · novelty · continuity</span></div>
+      <div class="arr">→</div>
+      <div class="node"><b>Verdict</b><br><span class="muted small">seed/spiral/orbit/stall/drift</span></div>
+      <div class="arr">→</div>
+      <div class="node"><b>Run verdict</b><br><span class="muted small">deepening? spiral vs the plural failure</span></div>
+    </div>
+    <p class="muted small">The walk is a fold: each note is measured against <em>everything said before it</em>, so the thread
+      compounds. For each note after the first:</p>
+    <ul class="clean small muted">
+      <li><b>carry</b> = share of the <em>previous</em> note's <code>Next time:</code> words that appear in this note.</li>
+      <li><b>novelty</b> = share of this note's words never seen in any earlier note.</li>
+      <li><b>continuity</b> = share of this note's words that overlap the union of all earlier notes.</li>
+    </ul>
+    <h3>The decision, in order</h3>
+    <table>
+      <tr><th>If…</th><th>Verdict</th><th>Meaning</th></tr>
+      <tr><td>first note</td><td><span class="pill p-seed">SEED</span></td><td>nothing to compare yet</td></tr>
+      <tr><td>continuity &lt; 0.10</td><td><span class="pill p-drift">DRIFT</span></td><td>the thread was dropped</td></tr>
+      <tr><td>novelty &lt; 0.05 and carry &lt; 0.30</td><td><span class="pill p-stall">STALL</span></td><td>barely moved</td></tr>
+      <tr><td>carry ≥ 0.30 and novelty ≥ 0.15</td><td><span class="pill p-spiral">SPIRAL</span></td><td>kept its word and went deeper</td></tr>
+      <tr><td>anything else on-thread</td><td><span class="pill p-orbit">ORBIT</span></td><td>moved, but didn't both carry and deepen</td></tr>
+    </table>
+    <h3>Worked trace (the "spiral" example above)</h3>
+    <p class="muted small">Run the live demo to see this computed by the very same kernel. Note 1 ends
+      <code>Next time: name the parts</code>; note 2 opens by naming parts (carry high) and adds new ground (novelty high)
+      while staying on the thread (continuity present) → <span class="pill p-spiral">SPIRAL</span>. Repeat for a few
+      cycles with carry holding and the run verdict earns <strong>spiral</strong>; let carry fall away and it drops to orbit.</p>
+    <div class="note"><strong>Why no language model?</strong> Because the question is about <em>consistency between a loop and
+      itself over time</em>, which is exactly what a model grading one note in isolation cannot see — and asking the model
+      to grade its own loop is the circular trap this gate exists to avoid. Deterministic text measures are auditable,
+      instant, free, and can't be talked out of a verdict.</div>
+  </div>
+</section>
+
+<section id="blueprint">
+  <div class="wrap">
+    <div class="tag">Blueprint</div>
+    <h2>How it is built — organ by organ</h2>
+    <div class="grid cols-2">
+      <div class="card"><h3>1 · The kernel <code>self-spiral.mjs</code></h3><p class="small muted">Pure and total: no file, no network, no clock, never throws. Exports <code>words</code>, <code>nextLine</code>, <code>overlap</code>, <code>novelty</code>, <code>verdictOf</code>, <code>fold</code>. Feed it notes; it returns the full verdict object. ~130 lines, zero dependencies. The exact logic running on this page.</p></div>
+      <div class="card"><h3>2 · The test <code>self-spiral.test.mjs</code></h3><p class="small muted">15 cases that pin every threshold and boundary — including a declining-carry run that proves the "deepening" trend logic, and totality checks that junk input never throws.</p></div>
+      <div class="card"><h3>3 · The gate <code>witness</code></h3><p class="small muted">A mutation gate flips one operator at a time in the kernel and re-runs the tests. A mutant that survives is a line a real regression would slip through. Result: <b>36 of 37 killed</b>, one reviewed-equivalent baselined with a written reason.</p></div>
+      <div class="card"><h3>4 · The proof <code>CI</code></h3><p class="small muted">GitHub Actions runs the tests and the mutation gate on every push. Green on GitHub's own runner is the un-forgeable proof of the code; this live page is the un-forgeable proof it's usable.</p></div>
+    </div>
+    <div class="grid cols-3" style="margin-top:16px">
+      <div class="card" style="text-align:center"><div class="kpi">36/37</div><div>mutants killed (1 reviewed-equivalent)</div></div>
+      <div class="card" style="text-align:center"><div class="kpi">0</div><div>dependencies · 0 network calls</div></div>
+      <div class="card" style="text-align:center"><div class="kpi">&lt;1ms</div><div>to judge a typical journal</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="adoption">
+  <div class="wrap">
+    <div class="tag">Adoption</div>
+    <h2>What it does for your agents, and how you roll it out</h2>
+    <p class="muted" style="max-width:66ch">If you run agents with memory — support bots, coding agents, research
+      agents, anything with a reflexion or "notes to self" step — Reflection Gate is a cheap, always-on health check
+      on the part you currently can't see.</p>
+    <div class="grid cols-2" style="margin-top:12px">
+      <div class="card"><h3>Drop-in</h3><p class="small muted">One file, one function. <code>import { fold } from 'self-spiral.mjs'</code>, pass your stored notes oldest-first. No service, no key, no vendor. Runs in Node, Deno, Bun, or the browser.</p></div>
+      <div class="card"><h3>Where it sits</h3><p class="small muted">Call it after each reflection cycle (or nightly over the journal). Alert when the run verdict is <span class="pill p-stall">STALL</span> or <span class="pill p-drift">DRIFT</span> for N cycles; chart carry and novelty over time as a loop-health signal.</p></div>
+      <div class="card"><h3>What you learn</h3><p class="small muted">Whether a prompt change actually made the loop deepen, which agents are spinning, and whether "memory" is paying rent — before it quietly rots and the agent starts contradicting itself.</p></div>
+      <div class="card"><h3>Tune it</h3><p class="small muted">Every threshold is an exported constant with a documented meaning. Raise the carry floor for strict loops; widen the stop-list for your domain. The gate stays honest — it's still the tests that hold.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="brochure">
+  <div class="wrap">
+    <div class="tag">The case</div>
+    <h2>Reflection Gate, for the people who have to sign off</h2>
+
+    <h3>The problem, in one line</h3>
+    <p class="muted">Teams ship agents with memory and reflection loops and have <strong>no measurement of whether those loops
+      help</strong>. They trust that "more context" means "better" — and pay for the tokens either way.</p>
+
+    <h3>What each role gets</h3>
+    <table>
+      <tr><th>Role</th><th>What Reflection Gate gives them</th></tr>
+      <tr><td>Head of AI / CTO</td><td>A deterministic signal that an agent's memory is compounding, not rotting — and evidence that a prompt or architecture change actually moved it.</td></tr>
+      <tr><td>Eng lead</td><td>A one-file check in CI or the nightly job; alerts when a loop stalls or drifts, before it shows up as a customer-facing contradiction.</td></tr>
+      <tr><td>Product</td><td>A loop-health metric to put next to cost and latency, so "we added memory" becomes a number instead of a hope.</td></tr>
+      <tr><td>Security / compliance</td><td>Nothing leaves the process: no network, no model call, no data egress. It reads text you already hold and returns a verdict. Auditable, pure, MIT-licensed.</td></tr>
+    </table>
+
+    <h3>What it costs you now vs. the alternatives</h3>
+    <table>
+      <tr><th>Approach</th><th>Marginal cost per check</th><th>Trust</th></tr>
+      <tr><td><b>Reflection Gate</b></td><td><b>~0</b> — local, no model call</td><td>deterministic, mutation-gated, auditable</td></tr>
+      <tr><td>LLM-as-judge on your loop</td><td>a model call per note, per cycle</td><td>non-deterministic; grading the loop with the same kind of model that runs it</td></tr>
+      <tr><td>Nothing (the common case)</td><td>0 up front</td><td>none — silent loop rot, discovered by a customer</td></tr>
+    </table>
+
+    <h3>Security, data protection, ownership</h3>
+    <ul class="clean muted small">
+      <li><b>No egress.</b> The kernel makes no network calls and touches no clock or disk. It is a pure function of the notes you pass in.</li>
+      <li><b>No model, no key, no account.</b> Nothing to provision, nothing to leak.</li>
+      <li><b>You own it.</b> MIT-licensed, one readable file. Vendor it, fork it, change the thresholds. No lock-in.</li>
+      <li><b>Provable.</b> The behaviour is held by a mutation gate that runs in your CI, not by our word.</li>
+    </ul>
+
+    <h3>Deployment and support</h3>
+    <p class="muted small">Copy <code>self-spiral.mjs</code> into your repo, call <code>fold()</code>, and wire the verdict into
+      your alerting or dashboard. The repository ships the tests and the mutation gate so your CI re-proves the kernel on
+      your own runner. Supplied as-is under MIT; the trust rail it belongs to is maintained across the estate.</p>
+
+    <h3>The risks, answered straight</h3>
+    <ul class="clean muted small">
+      <li><b>"Word overlap is crude."</b> Yes — deliberately. It is a <em>stable, auditable</em> proxy you can reason about and
+        can't be gamed by a model's confidence. It catches the failure modes that matter (no carry, no novelty, dropped thread)
+        without pretending to judge meaning. Pair it with an LLM read when you want nuance; use the gate for the always-on signal.</li>
+      <li><b>"Thresholds are judgement calls."</b> They are explicit constants with documented meanings, and the tests pin every
+        boundary. Tune them to your loop; the honesty is in the gate, not the numbers.</li>
+      <li><b>"It needs enough history."</b> Correct — under four cycles it returns <code>early</code> rather than overclaim a
+        trend. Refusing to judge too soon is a feature.</li>
+    </ul>
+
+    <h3>The case for the board</h3>
+    <p class="muted">You are already paying to give agents memory. Reflection Gate is a near-zero-cost, data-private, provable
+      way to know whether that spend is compounding into a better agent or quietly rotting into contradiction — and to see,
+      as a number, whether each change helped. One file. No vendor. Proven by a gate that runs in your own CI.</p>
+
+    <div class="cta">
+      <a class="btn" href="https://github.com/sjgant80-hub/reflection-gate">Get the code</a>
+      <a class="btn ghost" href="#try">Run the demo</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>Reflection Gate — built by Kar for Simon Gant's estate. Part of the estate's trust rail: a gate must prove the
+      behaviour it names, and never fake a green. MIT-licensed. The logic on this page is the logic the mutation gate proves.</p>
+  </div>
+</footer>
+
+<script type="module">
+// ── The kernel, inlined verbatim from self-spiral.mjs (the file CI mutation-gates). Same logic, running live. ──
+const MINWORD = 4, CARRY_MIN = 0.3, NOV_MIN = 0.15, CONT_MIN = 0.1, STALL_NOV = 0.05, MIN_CYCLES = 4;
+const STOP = new Set(['this','that','these','those','then','than','with','from','into','onto','over','under','about','what','when','where','which','while','will','would','could','should','have','been','were','they','them','their','your','yours','mine','ours','here','there','just','like','some','more','most','much','very','such','only','also','even','self','note','today','time','next','thing','things','feel','felt','something','because','before','after','still','again','being','does','done']);
+function words(text){const out=new Set();if(typeof text!=='string')return out;for(const raw of text.toLowerCase().split(/[^a-z]+/)){if(raw.length>=MINWORD&&!STOP.has(raw))out.add(raw);}return out;}
+function nextLine(note){if(typeof note!=='string')return '';const m=note.toLowerCase().lastIndexOf('next time:');if(m<0)return '';const tail=note.slice(m+'next time:'.length);const end=tail.indexOf('\n');return (end<0?tail:tail.slice(0,end)).trim();}
+function overlap(a,b){if(!(a instanceof Set)||!(b instanceof Set)||a.size===0)return 0;let hit=0;for(const w of a)if(b.has(w))hit+=1;return hit/a.size;}
+function novelty(cur,priorUnion){if(!(cur instanceof Set)||cur.size===0)return 0;const seen=priorUnion instanceof Set?priorUnion:new Set();let fresh=0;for(const w of cur)if(!seen.has(w))fresh+=1;return fresh/cur.size;}
+function verdictOf(m){const x=m&&typeof m==='object'?m:{};if(x.first===true)return 'seed';const carry=Number.isFinite(x.carry)?x.carry:0;const nov=Number.isFinite(x.novelty)?x.novelty:0;const cont=Number.isFinite(x.continuity)?x.continuity:0;if(cont<CONT_MIN)return 'drift';if(nov<STALL_NOV&&carry<CARRY_MIN)return 'stall';if(carry>=CARRY_MIN&&nov>=NOV_MIN)return 'spiral';return 'orbit';}
+function fold(notes){
+  const list=(Array.isArray(notes)?notes:[]).map(e=>typeof e==='string'?e:e&&typeof e==='object'&&typeof e.note==='string'?e.note:null).filter(e=>e!==null);
+  const n=list.length,steps=[],counts={seed:0,drift:0,stall:0,spiral:0,orbit:0},priorUnion=new Set();
+  let prevNext=new Set();const carries=[],novs=[];
+  for(let i=0;i<n;i+=1){
+    const body=words(list[i]),first=i===0;
+    const carry=first?0:overlap(prevNext,body);
+    const nov=first?0:novelty(body,priorUnion);
+    const cont=first?1:overlap(body,priorUnion);
+    const verdict=verdictOf({carry,novelty:nov,continuity:cont,first});
+    counts[verdict]+=1;steps.push({verdict,carry,novelty:nov,continuity:cont});
+    if(!first){carries.push(carry);novs.push(nov);}
+    for(const w of body)priorUnion.add(w);
+    prevNext=words(nextLine(list[i]));
+  }
+  const mean=xs=>xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:0;
+  const half=Math.floor(carries.length/2),firstHalf=mean(carries.slice(0,half)),secondHalf=mean(carries.slice(half));
+  const bad=counts.orbit+counts.stall+counts.drift;
+  const deepening=carries.length>0&&secondHalf>=firstHalf&&counts.spiral>=bad;
+  let verdict;
+  if(n<MIN_CYCLES)verdict='early';
+  else if(deepening)verdict='spiral';
+  else{const modes=[['orbit',counts.orbit],['stall',counts.stall],['drift',counts.drift]];modes.sort((a,b)=>b[1]-a[1]);verdict=modes[0][1]>0?modes[0][0]:'orbit';}
+  return {ok:n>0,n,steps,counts,means:{carry:mean(carries),novelty:mean(novs),carryFirstHalf:firstHalf,carrySecondHalf:secondHalf},deepening,verdict};
+}
+
+// ── Examples (synthetic, illustrative) ──
+const EX = {
+  spiral:
+`Set up the project skeleton and got the first test green. It felt rushed but real.
+Next time: name the parts before writing them`+
+`\n---\n`+
+`Named the parts first today — the parser, the gate, the writer — and the structure fell out cleanly. Naming really is thinking.
+Next time: trace one real run end to end`+
+`\n---\n`+
+`Traced a real run end to end through the parser and gate; found where the writer swallowed an error. Fixed it.
+Next time: harden the writer against bad input`+
+`\n---\n`+
+`Hardened the writer against malformed input with a fuzz pass; it no longer throws on garbage. The gate stayed green.
+Next time: document the parts for a stranger`+
+`\n---\n`+
+`Documented each part for a stranger — parser, gate, writer, harness — with a worked example. A newcomer could follow it now.
+Next time: measure how long the whole pipeline takes`,
+  orbit:
+`Worked on the dashboard today. Made some progress on the layout.
+`+`\n---\n`+
+`Worked on the dashboard again. Made some progress on the layout and colours.
+`+`\n---\n`+
+`Spent the day on the dashboard. Progress on the layout, colours, and spacing.
+`+`\n---\n`+
+`More dashboard work. Layout and colours and spacing, slowly getting there.`,
+  drift:
+`Dug deep into the caching layer and finally understood the eviction bug. Wrote it up carefully.
+Next time: add a regression test for eviction`+
+`\n---\n`+
+`Spent today reorganising my desk and answering unrelated email about the holiday party and the parking policy.`+
+`\n---\n`+
+`Thought about marketing copy and brand colours and the newsletter cadence for a while, nothing concrete.`+
+`\n---\n`+
+`Read some articles about productivity and time management and inbox zero and note-taking apps.`,
+};
+
+const PILL = {seed:'p-seed',spiral:'p-spiral',orbit:'p-orbit',stall:'p-stall',drift:'p-drift'};
+const VERDICT_SAY = {
+  early:'Early — fewer than four cycles, so no trend is claimed yet (a feature, not a gap).',
+  spiral:'Spiralling — carrying its own word and going deeper across cycles.',
+  orbit:'Orbiting — on thread, but not yet deepening.',
+  stall:'Stalling — the loop has barely moved.',
+  drift:'Drifting — a note dropped the thread; continuity is fraying.',
+};
+const col = v => getComputedStyle(document.documentElement).getPropertyValue('--'+(v==='early'?'accent':v)).trim();
+const bar = (x,c) => `<span class="meter"><i style="width:${Math.round(Math.max(0,Math.min(1,x))*100)}%;background:${c}"></i></span>`;
+
+function parseNotes(raw){return raw.split(/\n-{3,}\n/).map(s=>s.trim()).filter(Boolean);}
+
+function render(raw){
+  const notes = parseNotes(raw);
+  const r = fold(notes);
+  const out = document.getElementById('out');
+  if(!r.ok){out.innerHTML='<div class="muted small">No notes found. Separate notes with a line containing only <code>---</code>.</div>';return;}
+  const pv = r.verdict;
+  let h = `<div class="verdict-head"><span class="pill ${PILL[pv]||'p-seed'}">${pv.toUpperCase()}</span>`+
+    `<span class="big">${r.n} cycle${r.n===1?'':'s'}</span></div>`+
+    `<div class="muted small" style="margin-bottom:10px">${VERDICT_SAY[pv]||''}`+
+    (r.n>=4?` &nbsp;·&nbsp; deepening: <b style="color:${r.deepening?'var(--spiral)':'var(--orbit)'}">${r.deepening}</b>`:'')+
+    `</div>`;
+  h += `<div class="bars" style="margin-bottom:10px"><span>mean carry <b>${r.means.carry.toFixed(2)}</b></span>`+
+    `<span>mean novelty <b>${r.means.novelty.toFixed(2)}</b></span>`+
+    `<span>spiral ${r.counts.spiral} · orbit ${r.counts.orbit} · stall ${r.counts.stall} · drift ${r.counts.drift}</span></div>`;
+  h += '<div class="steps">';
+  r.steps.forEach((s,i)=>{
+    h += `<div class="step"><div class="n">${i+1}</div><div>`+
+      `<span class="pill ${PILL[s.verdict]}">${s.verdict}</span>`+
+      `<div class="bars" style="margin-top:6px">`+
+      `<span>carry ${bar(s.carry,col('spiral'))} <b>${s.carry.toFixed(2)}</b></span>`+
+      `<span>novelty ${bar(s.novelty,col('accent'))} <b>${s.novelty.toFixed(2)}</b></span>`+
+      `<span>continuity ${bar(s.continuity,col('stall'))} <b>${s.continuity.toFixed(2)}</b></span>`+
+      `</div></div></div>`;
+  });
+  h += '</div>';
+  out.innerHTML = h;
+}
+
+const ta = document.getElementById('ta');
+ta.value = EX.spiral;
+document.getElementById('run').onclick = () => render(ta.value);
+document.getElementById('ex-spiral').onclick = () => { ta.value = EX.spiral; render(ta.value); };
+document.getElementById('ex-orbit').onclick = () => { ta.value = EX.orbit; render(ta.value); };
+document.getElementById('ex-drift').onclick = () => { ta.value = EX.drift; render(ta.value); };
+render(ta.value);
+</script>
+</body>
+</html>
